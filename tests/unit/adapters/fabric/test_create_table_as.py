@@ -17,7 +17,7 @@ from dbt_common.exceptions.macros import MacroReturn
 from dbt_common.utils.jinja import get_dbt_macro_name
 
 from dbt.adapters.fabric.fabric_relation import FabricRelation
-from dbt.adapters.fabric.table_refresh import IdentityColumn
+from dbt.adapters.fabric.identity import IdentityColumn
 from dbt.artifacts.resources import Contract
 
 MACRO_PATH = (

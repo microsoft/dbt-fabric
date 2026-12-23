@@ -19,11 +19,7 @@
 {% endmacro %}
 
 {% macro drop_fk_indexes_on_table(relation) -%}
-  {% call statement(
-      'find_references',
-      fetch_result=true,
-      auto_begin=False
-  ) %}
+  {% call statement('find_references', fetch_result=true) %}
       USE [{{ relation.database }}];
       SELECT  obj.name AS FK_NAME,
       sch.name AS [schema_name],
@@ -63,11 +59,7 @@
 {% endmacro %}
 
 {% macro fabric__list_nonclustered_rowstore_indexes(relation) -%}
-  {% call statement(
-      'list_nonclustered_rowstore_indexes',
-      fetch_result=True,
-      auto_begin=False
-  ) -%}
+  {% call statement('list_nonclustered_rowstore_indexes', fetch_result=True) -%}
 
     SELECT i.name AS index_name
     , i.name + '__dbt_backup' as index_new_name

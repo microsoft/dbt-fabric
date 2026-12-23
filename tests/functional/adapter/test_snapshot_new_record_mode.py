@@ -172,6 +172,13 @@ _delete_sql = """
 delete from {schema}.seed where id = 1
 """
 
+_deleted_row_history_sql = """
+select dbt_scd_id, dbt_is_deleted, dbt_valid_from, dbt_valid_to
+from {schema}.snapshot_actual
+where id = 1
+order by dbt_valid_from
+"""
+
 
 class SnapshotNewRecordMode:
     @pytest.fixture(scope="class")
@@ -216,10 +223,24 @@ class SnapshotNewRecordMode:
 
         check_relations_equal(project.adapter, ["snapshot_actual", "snapshot_expected"])
 
+        [(original_id, _, _, _)] = project.run_sql(_deleted_row_history_sql, fetch="all")
         project.run_sql(_delete_sql)
 
         results = run_dbt(["snapshot"])
         assert len(results) == 1
+
+        history = project.run_sql(_deleted_row_history_sql, fetch="all")
+        assert len(history) == 2
+        closed, tombstone = history
+        assert closed[0] == original_id
+        assert tombstone[0] is not None and tombstone[0] != original_id
+        assert closed[1] == "False"
+        assert tombstone[1] == "True"
+        assert closed[3] == tombstone[2]
+        assert tombstone[3] is None
+
+        assert len(run_dbt(["snapshot"])) == 1
+        assert project.run_sql(_deleted_row_history_sql, fetch="all") == history
 
 
 class TestSnapshotNewRecordMode(SnapshotNewRecordMode):

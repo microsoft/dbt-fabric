@@ -2,7 +2,7 @@
   Shared helpers for Fabric IDENTITY column support.
 
   A column is declared as IDENTITY via `meta.identity: auto|insert` (see
-  `dbt.adapters.fabric.table_refresh.resolve_identity_column` for validation and
+  `dbt.adapters.fabric.identity.resolve_identity_column` for validation and
   `FabricAdapter.render_raw_columns_constraints` for DDL rendering). Only
   `materialized='table'`, contract-enforced models are supported.
 

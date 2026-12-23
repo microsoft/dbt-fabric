@@ -2,23 +2,14 @@ import shutil
 from pathlib import Path
 
 import pytest
-from mssql_python.exceptions import ProgrammingError
-from packaging.version import Version
 
 from dbt.artifacts.schemas.results import RunStatus
 from dbt.tests.util import relation_from_name, run_dbt, write_file
-from dbt.version import __version__ as dbt_version
-
-INLINE_SQL_COMMIT_XFAIL = pytest.mark.xfail(
-    Version("1.12.0") <= Version(dbt_version) <= Version("1.12.5"),
-    reason="dbt-labs/dbt#16784: Core releases inline SQL transactions without committing",
-    raises=ProgrammingError,
-    strict=True,
-)
 
 
 class TestRunOperationSQL:
-    @INLINE_SQL_COMMIT_XFAIL
+    """Every statement autocommits, so inline SQL writes persist."""
+
     def test_sql_executes_without_jinja(self, project):
         relation = relation_from_name(project.adapter, "plain_operation_result")
         results = run_dbt(
@@ -32,7 +23,6 @@ class TestRunOperationSQL:
         assert results.results[0].status == RunStatus.Success
         assert project.run_sql(f"select id from {relation}", fetch="one")[0] == 42
 
-    @INLINE_SQL_COMMIT_XFAIL
     def test_sql_executes_with_jinja(self, project):
         run_dbt(
             [
@@ -45,30 +35,6 @@ class TestRunOperationSQL:
 
         relation = relation_from_name(project.adapter, "operation_result")
         assert project.run_sql(f"select id from {relation}", fetch="one")[0] == 42
-
-    def test_sql_failure_rolls_back_writes(self, project):
-        relation = relation_from_name(project.adapter, "failed_operation_result")
-        results = run_dbt(
-            [
-                "run-operation",
-                "--sql",
-                f"create table {relation} (id int); "
-                f"insert into {relation} values (42); "
-                f"insert into {relation} values ('not-an-integer');",
-            ],
-            expect_pass=False,
-        )
-
-        assert results.results[0].status == RunStatus.Error
-        with project.adapter.connection_named("check_operation_rollback"):
-            assert (
-                project.adapter.get_relation(
-                    database=project.database,
-                    schema=project.test_schema,
-                    identifier="failed_operation_result",
-                )
-                is None
-            )
 
 
 class TestLatestVersionPointer:

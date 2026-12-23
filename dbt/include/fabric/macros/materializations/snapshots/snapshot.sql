@@ -103,15 +103,13 @@
   {% endif %}
 
   {{ run_hooks(post_hooks, inside_transaction=True) }}
-
-  {{ create_or_update_statistics(target_relation, existing_table=target_relation_exists) }}
+  {{ adapter.commit() }}
 
   {% if staging_table is defined %}
       {% do post_snapshot(staging_table) %}
   {% endif %}
 
-  {{ adapter.commit() }}
-
+  {{ create_or_update_statistics(target_relation, existing_table=target_relation_exists) }}
   {{ run_hooks(post_hooks, inside_transaction=False) }}
   {{ return({'relations': [target_relation]}) }}
 
