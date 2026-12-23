@@ -44,6 +44,11 @@
   ([#473](https://github.com/microsoft/dbt-fabric/issues/473),
   [#474](https://github.com/microsoft/dbt-fabric/pull/474))
 
+* **Snapshots could silently omit deletion records** — with `hard_deletes: new_record`,
+  each deletion record now gets its own `dbt_scd_id`, so the merge inserts it instead
+  of matching it to the version being closed. This does not backfill missing records.
+  ([#472](https://github.com/microsoft/dbt-fabric/issues/472))
+
 * **`query_id` missing from adapter responses** — mssql-python clears
   `cursor.messages` on every `nextset()`, and the adapter read them only after
   stepping through all result sets, so the Fabric statement ID never reached
