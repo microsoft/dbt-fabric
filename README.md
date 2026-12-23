@@ -153,6 +153,14 @@ flags:
 
 Or pass `--no-populate-cache` on the CLI for a single run. This prevents dbt from listing every schema in the warehouse upfront, significantly reducing catalog read pressure during concurrent runs.
 
+## Transactions
+
+dbt-fabric does not open Fabric Warehouse transactions: every statement
+autocommits. `table` models, and full refreshes of `incremental` models, are rebuilt
+with `CREATE TABLE AS SELECT` into an intermediate table that is then swapped in by
+rename. Contract-enforced models, including those declaring a `meta.identity`
+column, are rebuilt the same way from `CREATE TABLE` plus `INSERT`.
+
 ## Changelog
 
 See [the changelog](CHANGELOG.md)
@@ -177,11 +185,6 @@ the configured CFS feed, and `uv.lock` pins the resolved versions. See the
 uv sync --locked
 uv run --locked pytest tests/unit
 ```
-
-**Known Core 1.12.5 limitation:** `run-operation --sql` starts a transaction but
-does not commit it before releasing the connection. Inline writes can therefore
-be rolled back despite a success result. This requires a dbt Core fix; Fabric's
-rollback-on-close behavior remains unchanged.
 
 When using `--empty` with an explicit SQL alias, disable the generated relation
 alias so T-SQL receives only one alias. This retains the zero-row filter:

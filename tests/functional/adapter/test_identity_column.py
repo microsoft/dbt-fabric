@@ -9,9 +9,9 @@ this via a column's `meta.identity: auto|insert` config:
   `SET IDENTITY_INSERT ... ON/OFF` and reseeded afterward with `DBCC CHECKIDENT` so
   later 'auto' inserts don't collide.
 
-These tests exercise the full refresh-plan decision (reload vs. replace) together
-with the actual DDL/DML Fabric executes, since none of this is observable from unit
-tests that stub out the warehouse.
+Every run rebuilds the table into an intermediate relation and swaps it in by
+rename. These tests exercise the DDL/DML Fabric executes, which unit tests that stub
+out the warehouse cannot observe.
 """
 
 import pytest
@@ -85,7 +85,7 @@ models:
 """
 
 
-class TestIdentityAutoModeAssignsValueAndPreservesObjectAcrossReload:
+class TestIdentityAutoModeAssignsValueOnEveryRebuild:
     @pytest.fixture(scope="class")
     def models(self):
         return {
@@ -96,15 +96,13 @@ class TestIdentityAutoModeAssignsValueAndPreservesObjectAcrossReload:
             "schema.yml": _identity_schema_yml("identity_auto", "auto"),
         }
 
-    def test_auto_mode_assigns_value_and_reload_preserves_object(self, project):
+    def test_auto_mode_assigns_value_and_rebuild_keeps_identity(self, project):
         run_dbt(["run", "-s", "identity_auto"])
 
         assert _is_identity(project, "identity_auto", "id")
         assert _value(project, "identity_auto", "id") is not None
         original_object_id = _object_id(project, "identity_auto")
 
-        # Unchanged schema: this must take the `reload` path (TRUNCATE + INSERT),
-        # not a `replace`, even though the identity column is now present.
         write_file(
             """
             {{ config(materialized='table') }}
@@ -115,8 +113,9 @@ class TestIdentityAutoModeAssignsValueAndPreservesObjectAcrossReload:
         )
         run_dbt(["run", "-s", "identity_auto"])
 
-        assert _object_id(project, "identity_auto") == original_object_id
+        assert _object_id(project, "identity_auto") != original_object_id
         assert _value(project, "identity_auto") == "second"
+        assert _value(project, "identity_auto", "id") is not None
         assert _is_identity(project, "identity_auto", "id")
 
 
@@ -153,9 +152,8 @@ class TestIdentityInsertModePreservesExplicitValueAndReseeds:
 
         assert new_id > 100
 
-    def test_reload_preserves_object_and_updated_value_on_rerun(self, project):
+    def test_rebuild_writes_updated_value_on_rerun(self, project):
         run_dbt(["run", "-s", "identity_insert"])
-        original_object_id = _object_id(project, "identity_insert")
 
         write_file(
             """
@@ -167,7 +165,7 @@ class TestIdentityInsertModePreservesExplicitValueAndReseeds:
         )
         run_dbt(["run", "-s", "identity_insert"])
 
-        assert _object_id(project, "identity_insert") == original_object_id
+        assert _is_identity(project, "identity_insert", "id")
         assert _value(project, "identity_insert", "id") == 200
         assert _value(project, "identity_insert") == "third"
 
@@ -385,8 +383,8 @@ class TestIdentityInsertModeHandlesEmptyResultSet:
     computes the next value internally and rejects an explicit `new_reseed_value`
     (unlike SQL Server/Synapse, where a custom value or an explicit NULL could be
     passed). This exercises the case where an `insert`-mode model's query produces
-    zero rows, so there's nothing to reseed against, both on first build and across a
-    reload.
+    zero rows, so there's nothing to reseed against, both on first build and on a
+    rebuild.
     """
 
     @pytest.fixture(scope="class")
@@ -410,15 +408,13 @@ class TestIdentityInsertModeHandlesEmptyResultSet:
         )[0]
         assert row_count == 0
 
-    def test_reload_with_zero_rows_still_succeeds_and_preserves_object(self, project):
-        run_dbt(["run", "-s", "identity_insert_empty"])
-        original_object_id = _object_id(project, "identity_insert_empty")
-
-        # Unchanged schema, still zero rows: must still take the `reload` path and
-        # must not fail trying to reseed against an empty table.
+    def test_rebuild_with_zero_rows_still_succeeds(self, project):
         run_dbt(["run", "-s", "identity_insert_empty"])
 
-        assert _object_id(project, "identity_insert_empty") == original_object_id
+        # Still zero rows: the rebuild must not fail trying to reseed an empty table.
+        run_dbt(["run", "-s", "identity_insert_empty"])
+
+        assert _is_identity(project, "identity_insert_empty", "id")
 
     def test_identity_still_assigns_values_after_an_empty_reseed(self, project):
         run_dbt(["run", "-s", "identity_insert_empty"])

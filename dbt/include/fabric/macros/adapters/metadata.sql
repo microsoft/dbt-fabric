@@ -36,40 +36,33 @@
 {% endmacro %}
 
 {% macro fabric__list_relations_without_caching(schema_relation) -%}
-  {% call statement(
-      'list_relations_without_caching',
-      fetch_result=True,
-      auto_begin=False
-  ) -%}
+  {% call statement('list_relations_without_caching', fetch_result=True) -%}
     {{ get_use_database_sql(schema_relation.database) }}
     with base as (
       select
           DB_NAME() as [database],
           t.name as [name],
-          s.name as [schema],
+          SCHEMA_NAME(t.schema_id) as [schema],
           'table' as table_type
       from sys.tables as t {{ information_schema_hints() }}
-      join sys.schemas as s {{ information_schema_hints() }} on t.schema_id = s.schema_id
-      where s.name like '{{ schema_relation.schema }}'
+      where SCHEMA_NAME(t.schema_id) like '{{ schema_relation.schema }}'
       union all
       select
           DB_NAME() as [database],
           v.name as [name],
-          s.name as [schema],
+          SCHEMA_NAME(v.schema_id) as [schema],
           'view' as table_type
       from sys.views as v {{ information_schema_hints() }}
-      join sys.schemas as s {{ information_schema_hints() }} on v.schema_id = s.schema_id
-      where s.name like '{{ schema_relation.schema }}'
+      where SCHEMA_NAME(v.schema_id) like '{{ schema_relation.schema }}'
       union all
       select
           DB_NAME() as [database],
           f.name as [name],
-          s.name as [schema],
+          SCHEMA_NAME(f.schema_id) as [schema],
           'function' as table_type
       from sys.objects as f {{ information_schema_hints() }}
-      join sys.schemas as s {{ information_schema_hints() }} on f.schema_id = s.schema_id
       where f.type_desc like '%function%'
-        and s.name like '{{ schema_relation.schema }}'
+        and SCHEMA_NAME(f.schema_id) like '{{ schema_relation.schema }}'
     )
     select * from base
   {% endcall %}
@@ -77,31 +70,22 @@
 {% endmacro %}
 
 {% macro fabric__list_function_relations_without_caching(schema_relation) %}
-  {% call statement(
-      'list_function_relations_without_caching',
-      fetch_result=True,
-      auto_begin=False
-  ) %}
+  {% call statement('list_function_relations_without_caching', fetch_result=True) %}
     {{ get_use_database_sql(schema_relation.database) }}
     select
         DB_NAME() as [database],
         f.name as [name],
-        s.name as [schema],
+        SCHEMA_NAME(f.schema_id) as [schema],
         'function' as table_type
     from sys.objects as f {{ information_schema_hints() }}
-    join sys.schemas as s {{ information_schema_hints() }} on f.schema_id = s.schema_id
     where f.type_desc like '%function%'
-      and s.name like '{{ schema_relation.schema }}'
+      and SCHEMA_NAME(f.schema_id) like '{{ schema_relation.schema }}'
   {% endcall %}
   {{ return(load_result('list_function_relations_without_caching').table) }}
 {% endmacro %}
 
 {% macro fabric__get_relation_last_modified(information_schema, relations) -%}
-  {%- call statement(
-      'last_modified',
-      fetch_result=True,
-      auto_begin=False
-  ) -%}
+  {%- call statement('last_modified', fetch_result=True) -%}
         {{ get_use_database_sql(information_schema.database) }}
         select
             o.name as [identifier]

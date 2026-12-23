@@ -1,6 +1,66 @@
 # Changelog
 
-### Unreleased
+### v1.12.1
+
+## Behavior changes
+
+* **Warehouse transactions and in-place table reloads removed** — 1.12.0 wrapped
+  every materialization in a Fabric Warehouse transaction and reloaded unchanged
+  tables in place (`TRUNCATE` + `INSERT` through a helper view). Users reported lock
+  timeouts, deadlocks between concurrent runs, and models failing from their second
+  run. Both are removed and materializations behave like 1.11.1 again: every
+  statement autocommits, and table models (and incremental full refreshes) are
+  rebuilt with `CREATE TABLE AS SELECT` and swapped in by rename. IDENTITY column
+  support, the legacy authentication fix, native column widening, package support
+  and dbt Core 1.12 compatibility from 1.12.0 are unchanged. IDENTITY tables are now
+  rebuilt on every run instead of reloaded.
+  ([#469](https://github.com/microsoft/dbt-fabric/issues/469),
+  [#468](https://github.com/microsoft/dbt-fabric/issues/468))
+
+## Fixes
+
+* **Table models failed from their second run** — model SQL that Fabric accepts in
+  `CREATE TABLE AS SELECT` but not in a view (nested CTEs, `ORDER BY` without `TOP`,
+  `OPTION (...)`) failed once the table existed. Tables are rebuilt with
+  `CREATE TABLE AS SELECT` again. ([#468](https://github.com/microsoft/dbt-fabric/issues/468))
+
+* **Lock timeouts and deadlocks against other sessions** — DDL inside the reload
+  transaction held catalog locks until `COMMIT`, blocking other dbt runs building
+  their relation cache. No transaction is opened anymore.
+  ([#469](https://github.com/microsoft/dbt-fabric/issues/469))
+
+* **Unit tests left `__dbt_tmp` fixture tables behind** — the fixture drop ran in a
+  transaction that was never committed. It now autocommits.
+
+* **Inline SQL writes rolled back** — `dbt run-operation --sql` writes persist again;
+  the dbt Core 1.12.5 limitation listed for 1.12.0 no longer applies.
+
+* **Snapshot validity windows could overlap** — snapshots now use `run_started_at`
+  as one literal timestamp per invocation instead of `SYSDATETIME()`. A snapshot
+  statement references its time in several CTEs, and Fabric Warehouse can evaluate
+  those references to different values, so a closed version's `dbt_valid_to` could
+  end after its successor's `dbt_valid_from`. All snapshots in one invocation now
+  share the same timestamp. Thanks @SetyLambrecht.
+  ([#473](https://github.com/microsoft/dbt-fabric/issues/473),
+  [#474](https://github.com/microsoft/dbt-fabric/pull/474))
+
+* **`query_id` missing from adapter responses** — mssql-python clears
+  `cursor.messages` on every `nextset()`, and the adapter read them only after
+  stepping through all result sets, so the Fabric statement ID never reached
+  `adapter_response.query_id`. Messages are now collected from every result set;
+  with several statements, the last statement ID is reported. Thanks @mickwd.
+  ([#470](https://github.com/microsoft/dbt-fabric/issues/470),
+  [#471](https://github.com/microsoft/dbt-fabric/pull/471))
+
+## Not included
+
+* **Relation listing joined on `sys.schemas`**
+  ([#476](https://github.com/microsoft/dbt-fabric/pull/476)) — the relation-cache
+  query keeps its 1.11.1 form. The proposed join is not blocked by uncommitted DDL,
+  but concurrent DDL in other sessions chose it as a deadlock victim, failing runs
+  that the 1.11.1 query completes after waiting.
+
+### v1.12.0
 
 ## Known limitations
 
