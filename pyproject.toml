@@ -46,7 +46,7 @@ dev = [
     "pytest-xdist==3.5.0",
     "freezegun==1.5.5",
     "flaky==3.7.0",
-    "pre-commit==3.8.0",
+    "pre-commit==4.7.0",
     "ruff==0.15.21",
     "mypy>=1.10,<1.15",
 ]
